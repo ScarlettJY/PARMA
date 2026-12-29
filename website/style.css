@@ -1,0 +1,38 @@
+:root { --paper: #fbf9f4; --ink: #14213d; --muted: #4a5568; --accent: #b4461a; --soft: #f0e9dc; --line: #ddd4c3; --best: #f6dccb; }
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #10192e; --ink: #eef1f8; --muted: #b6c0d4; --accent: #f59e6c; --soft: #1c2947; --line: #33436b; --best: #4a2f2a; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Arial, sans-serif; }
+header, main, footer { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+header { padding-top: 56px; }
+h1 { font-size: 2.1rem; line-height: 1.2; margin: 6px 0 12px; }
+h2 { font-size: 1.6rem; margin: 56px 0 14px; padding-top: 20px; border-top: 3px solid var(--accent); }
+h3 { font-size: 1.15rem; margin: 28px 0 6px; }
+p, ul, dl { margin: 0 0 14px; }
+a { color: var(--accent); }
+.kicker { color: var(--accent); font-weight: 600; margin: 0; }
+.authors { color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; gap: 10px; }
+.links a, .links .pending { display: inline-block; padding: 6px 14px; border-radius: 8px; border: 1.5px solid var(--accent); text-decoration: none; }
+.links .pending { border-style: dashed; color: var(--muted); }
+nav { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+nav a { text-decoration: none; font-weight: 600; }
+figure { margin: 18px 0; }
+img, video { display: block; width: 100%; height: auto; border-radius: 8px; }
+figure img { background: #fff; }
+figcaption, .note { color: var(--muted); font-size: 0.9rem; line-height: 1.5; margin-top: 8px; }
+dl { display: grid; grid-template-columns: 2.2em 1fr; gap: 6px 10px; }
+dt { font-weight: 700; color: var(--accent); }
+dd { margin: 0; }
+li { margin-bottom: 6px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 7px; text-align: right; white-space: nowrap; }
+thead th { text-align: center; background: var(--soft); }
+tbody th { text-align: left; font-weight: 600; }
+table.narrow th, table.narrow td { white-space: normal; }
+tr.best { background: var(--best); font-weight: 700; }
+footer { margin-top: 56px; padding-bottom: 48px; color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 600px) { h1 { font-size: 1.55rem; } body { font-size: 16px; } }

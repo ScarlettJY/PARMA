@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PARMA · CS 566 Final Project</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="kicker">CS 566 Final Project · University of Wisconsin–Madison</p>
+  <h1>PARMA: PARallel Memory Arbitration Policies for SAM-Based Visual Object Tracking</h1>
+  <p><b>A new state of the art among SAM 2-based trackers: 77.2 AUC on LaSOT and 63.3 on LaSOT-ext.</b></p>
+  <p class="authors">Project team: Yitong Wang · Jiayi Jiang · Lantian Yang · Wenxuan Li</p>
+  <p class="links">
+    <a href="https://arxiv.org/abs/2611.38094">Paper (arXiv:2611.38094)</a>
+    <a href="#talk">Presentation video</a>
+    <a href="assets/slides.pdf">Slides (PDF)</a>
+    <a href="assets/parma-source-code.zip" download>Source code (zip)</a>
+  </p>
+  <nav>
+    <a href="#talk">Presentation</a>
+    <a href="#motivation">Motivation</a>
+    <a href="#approach">Approach</a>
+    <a href="#implementation">Implementation</a>
+    <a href="#results">Results</a>
+    <a href="#findings">Findings</a>
+    <a href="#problems">Problems</a>
+    <a href="#history">History</a>
+    <a href="#paper">Paper</a>
+  </nav>
+</header>
+
+<main>
+<section id="talk">
+  <h2>Presentation</h2>
+  <figure>
+    <video src="assets/presentation.mp4" poster="assets/presentation.jpg" controls playsinline preload="metadata"></video>
+    <figcaption>Our 5-minute talk (4 min 37 s). <a href="assets/presentation.mp4">Open the video file</a>.</figcaption>
+  </figure>
+</section>
+
+<section id="motivation">
+  <h2>Motivation</h2>
+  <p>In single-object tracking you draw a box around one object in the first frame of a video, and the tracker has to find that same object in every later frame. It is a building block for robotics, drones, sports analysis, video editing and wildlife observation.</p>
+  <p>Recent trackers are built on Segment Anything 2 (SAM 2). SAM 2 keeps a memory of earlier frames and finds the target in a new frame by comparing the frame with that memory. The memory is also the weak point: if a frame with the wrong object is stored, later frames are compared with the mistake.</p>
+  <figure>
+    <video src="assets/LaSOT__robot-1.clip.mp4" poster="assets/LaSOT__robot-1.clip.jpg" controls autoplay muted loop playsinline preload="metadata"></video>
+    <figcaption>LaSOT robot-1, frames 3026–3325. Top left: our method. Other panels: five existing SAM 2.1-L trackers. Cyan box: the true target. All five follow another robot.</figcaption>
+  </figure>
+  <p>A tracker has to adapt to a changing target while protecting its memory. Different rules for what to remember trade these off differently. Our question: instead of choosing one rule in advance, can we run several and learn, frame by frame, which one to trust?</p>
+</section>
+
+<section id="approach">
+  <h2>Approach</h2>
+  <figure>
+    <img src="assets/method.png" alt="One shared frozen image encoder feeds six memory branches; the five output boxes are clustered and a learned arbiter picks one cluster. Nothing is written back.">
+  </figure>
+  <p>All branches share one frozen SAM 2.1 model and its image features, so each frame is encoded once. Each branch keeps its own memory and tracking history.</p>
+  <dl>
+    <dt>D</dt><dd>DAM4SAM unchanged. It also saves frames where a look-alike appears into a long-term memory. D is the default output.</dd>
+    <dt>N</dt><dd>D with the long-term memory switched off.</dd>
+    <dt>M</dt><dd>The first frame plus the six most recent frames in which the target was found.</dd>
+    <dt>S</dt><dd>SAMURAI’s rules: a motion model helps choose among candidate masks, and only frames that pass a quality test are remembered.</dd>
+    <dt>R</dt><dd>Reads D’s memory, restricted to frames on which D and S agreed. It writes nothing of its own.</dd>
+    <dt>A</dt><dd>Reads only the first frame. It is never output; it gives the arbiter a reference.</dd>
+  </dl>
+  <p>On frames where the branches disagree, their boxes are grouped into clusters. A small learned arbiter scores each cluster and reports one only if it beats D’s cluster by a margin. The decision affects the output of that frame only; no branch’s memory is changed.</p>
+</section>
+
+<section id="implementation">
+  <h2>Implementation</h2>
+  <ul>
+    <li><b>Backbone:</b> SAM 2.1 Hiera-Large, frozen. No fine-tuning.</li>
+    <li><b>Arbiter inputs:</b> 95 numbers per cluster, computed only from the current and past frames: box geometry and disagreement (36), model confidence (23), evidence one branch holds against another (15), appearance similarity (21).</li>
+    <li><b>Arbiter model:</b> histogram gradient-boosted trees (scikit-learn, 300 iterations), trained to predict how much a box contributes to the success score of its frame.</li>
+    <li><b>Training data:</b> 350 LaSOT training sequences (933,422 frames), giving 151,158 training rows. Fitting takes about 10 s on a CPU.</li>
+    <li><b>Compute:</b> producing the branch records for training took an estimated 37 GPU-hours (0.141 s per frame on an NVIDIA L40S).</li>
+    <li><b>Run-time cost:</b> about 2× the per-frame time of D alone; peak GPU memory within about 1% of it.</li>
+  </ul>
+  <p><a href="assets/parma-source-code.zip" download>Download the source code (zip, about 110 KB)</a>: the memory branches, the 95 cues, arbiter training and the online runner. Running it also needs SAM 2.1, DAM4SAM and the benchmark data, which are not included; see the README inside.</p>
+</section>
+
+<section id="results">
+  <h2>Results</h2>
+  <p><b>PARMA sets a new state of the art among SAM 2-based trackers on LaSOT (77.2 AUC) and LaSOT-ext (63.3)</b>, above every SAM 2-based result we found.</p>
+  <p>We re-ran five SAM 2.1-L trackers from their official code and scored all six systems the same way. PARMA is first in all twelve columns.</p>
+  <div class="scroll">
+  <table>
+    <thead>
+      <tr><th rowspan="2">Tracker</th><th colspan="3">LaSOT</th><th colspan="3">LaSOT-ext</th><th colspan="3">UAV123</th><th colspan="3">NFS</th></tr>
+      <tr><th>AUC</th><th>P<sub>norm</sub></th><th>P</th><th>AUC</th><th>P<sub>norm</sub></th><th>P</th><th>AUC</th><th>P<sub>norm</sub></th><th>P</th><th>AUC</th><th>P<sub>norm</sub></th><th>P</th></tr>
+    </thead>
+    <tbody>
+      <tr class="best"><th>PARMA (ours)</th><td>77.20</td><td>80.50</td><td>83.19</td><td>63.30</td><td>68.99</td><td>77.60</td><td>71.56</td><td>79.78</td><td>92.64</td><td>70.42</td><td>81.04</td><td>91.43</td></tr>
+      <tr><th>SENTRY-D4S</th><td>75.58</td><td>78.95</td><td>81.51</td><td>60.65</td><td>66.04</td><td>74.09</td><td>71.28</td><td>79.40</td><td>92.13</td><td>70.27</td><td>80.93</td><td>91.42</td></tr>
+      <tr><th>DAM4SAM</th><td>74.78</td><td>78.12</td><td>80.54</td><td>61.38</td><td>66.84</td><td>75.36</td><td>71.19</td><td>79.25</td><td>91.98</td><td>70.26</td><td>80.92</td><td>91.41</td></tr>
+      <tr><th>SAMURAI</th><td>74.88</td><td>77.51</td><td>79.70</td><td>59.96</td><td>64.97</td><td>72.95</td><td>71.33</td><td>79.48</td><td>92.32</td><td>70.23</td><td>80.17</td><td>90.34</td></tr>
+      <tr><th>HiM2SAM</th><td>74.46</td><td>76.72</td><td>78.98</td><td>60.42</td><td>65.10</td><td>73.16</td><td>70.58</td><td>78.65</td><td>91.57</td><td>67.14</td><td>76.60</td><td>86.28</td></tr>
+      <tr><th>SAM 2.1</th><td>69.49</td><td>71.88</td><td>73.56</td><td>57.24</td><td>62.05</td><td>69.30</td><td>68.84</td><td>76.70</td><td>89.18</td><td>69.46</td><td>79.42</td><td>89.74</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">AUC measures how well the predicted box overlaps the true box (0–100); P and P<sub>norm</sub> measure how close the box centres are. LaSOT results are descriptive, because we chose the final variant after seeing them. The LaSOT-ext test was registered in advance and passed. Absolute NFS scores are not comparable with other papers.</p>
+
+  <h3>A benchmark we never touched: TNL2K</h3>
+  <p>TNL2K was not used at any point in development, and the tests were written down before any tracking job ran on it. On 699 test sequences PARMA reaches 62.73 AUC, above the highest SAM 2-based result we found (61.7). That is +1.89 over its own DAM4SAM branch in the same run, and +1.32 over an untrained voting rule set to switch as often. We did not run the other baselines on TNL2K.</p>
+
+  <h3>Examples</h3>
+  <figure>
+    <img src="assets/fig-teaser.png" alt="Three LaSOT sequences with look-alikes: robots, coins and lambs, with the boxes of PARMA, SENTRY-D4S, DAM4SAM and the ground truth.">
+    <figcaption>Three LaSOT test videos with look-alikes. Orange: PARMA. Blue: DAM4SAM. Green: SENTRY-D4S. Dashed: ground truth.</figcaption>
+  </figure>
+  <figure>
+    <video src="assets/LaSOT__monkey-4.clip.mp4" poster="assets/LaSOT__monkey-4.clip.jpg" controls autoplay muted loop playsinline preload="metadata"></video>
+    <figcaption>LaSOT monkey-4, frames 715–1014. The other trackers move to the second monkey or lose the target. A selected example where the difference is large.</figcaption>
+  </figure>
+</section>
+
+<section id="findings">
+  <h2>What we found</h2>
+  <p><b>Much of the gain comes from running different memory rules at all.</b> A rule with no training, which picks the box closest to the others, already gains about as much on average. What learning adds above all is avoiding the switches that badly hurt a video.</p>
+  <div class="scroll">
+  <table class="narrow">
+    <thead><tr><th>Rule (583 held-out training videos)</th><th>Average gain over D (AUC)</th><th>Videos worse by more than 2 points</th></tr></thead>
+    <tbody>
+      <tr><th>Plain voting rule (no training)</th><td>+2.39</td><td>56</td></tr>
+      <tr class="best"><th>Learned arbiter</th><td>+2.36</td><td>16</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="problems">
+  <h2>Problems we ran into, and limitations</h2>
+  <h3>The arbiter can only choose</h3>
+  <p>If all branches fail together it cannot help, and if most of them follow the wrong object it can follow them.</p>
+  <figure>
+    <img src="assets/shoe-rescue.png" alt="A case where switching to another branch keeps the correct shoe.">
+    <figcaption>Success: the base tracker (blue) has lost the shoe; the arbiter switches to a branch (orange) that kept it. Dashed: ground truth.</figcaption>
+  </figure>
+  <figure>
+    <img src="assets/shoe-failure.png" alt="A case where the arbiter follows the majority to the wrong shoe.">
+    <figcaption>Failure: three branches move to an identical second shoe, and the arbiter leaves a correct base tracker to follow them.</figcaption>
+  </figure>
+  <h3>Comparing trackers fairly was harder than expected</h3>
+  <p>Four of our five LaSOT re-runs are 0.32–0.72 AUC below the published numbers, for reasons we could not fully explain. Code bases also differ in how they turn a mask into a box and in which frames they score. We therefore scored every system with one box read-out and the official protocol.</p>
+  <h3>The same tracker run twice does not give the same score</h3>
+  <p>Two runs of DAM4SAM differed by 0.48 AUC (standard error 0.29) on LaSOT, which is not small next to the effects we measure. Where possible we compared systems inside the same job.</p>
+  <h3>Small gains where branches rarely disagree</h3>
+  <p>On UAV123 and NFS the branches usually agree, so there is little to choose between and the gains are small.</p>
+  <h3>Cost</h3>
+  <p>Running the branches takes about twice the per-frame time of the base tracker.</p>
+  <h3>Next</h3>
+  <p>We would like the decision to help branches recover, not only to choose the output.</p>
+</section>
+
+<section id="history">
+  <h2>Project history</h2>
+  <p>Our <a href="assets/proposal.pdf">proposal</a> (Sep 29) was about re-identifying a target after occlusion: we planned to compare a frame-only tracker with one that keeps a lightweight temporal memory, under controlled occlusion.</p>
+  <p>By the <a href="assets/midterm.pdf">mid-term report</a> (Oct 27) we had moved to trackers built on SAM 2, which already carry a memory, and evaluated two of them, DAM4SAM and SAMURAI, on the 180 DiDi videos. Their average scores were close, but each did much better than the other on some videos, and on others both lost the target, in several cases to a look-alike.</p>
+  <p>After that we re-ran five SAM 2-based trackers on five benchmarks, tried several directions, and found that different memory rules win on different videos. This led to PARMA.</p>
+  <p>We did not carry out the controlled-occlusion experiments from the proposal. Some of its ideas, such as motion, appearance and confidence, appear in PARMA as branch rules and arbiter inputs.</p>
+  <p class="note">Reports as submitted: <a href="assets/proposal.pdf">proposal (PDF)</a> · <a href="assets/midterm.pdf">mid-term report (PDF)</a>. Student IDs and server paths are covered.</p>
+</section>
+
+<section id="paper">
+  <h2>Paper</h2>
+  <p>The project started in CS 566 and is written up in a longer paper, with the full method, ablations and pre-registered tests.</p>
+  <p>Yitong Wang, Haoyang Tang, Jiayi Jiang, Mohit Gupta and Hongyi Wang. <i>PARMA: PARallel Memory Arbitration Policies for SAM-Based Visual Object Tracking.</i> arXiv:2611.38094, 2026.<br>
+  <a href="https://arxiv.org/abs/2611.38094">Abstract</a> · <a href="https://arxiv.org/pdf/2611.38094">PDF</a></p>
+</section>
+</main>
+
+<footer>
+  <p>Video frames come from LaSOT and are subject to its licence.</p>
+</footer>
+</body>
+</html>
